@@ -19,7 +19,7 @@ export default function DashboardPage() {
   return <Layout>
     <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-sm font-semibold text-indigo-600">OVERVIEW</p><h1 className="mt-1 text-3xl font-bold">Organization dashboard</h1><p className="mt-1 text-slate-500">Track your events and registrations.</p></div>
-      <Link to="/events/new" className="btn-primary">Create new event</Link>
+      <Link to="/events/new" className="btn-secondary rounded-lg border border-slate-300">+ Create new event</Link>
     </div>
     {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
     <div className="grid gap-4 md:grid-cols-3">

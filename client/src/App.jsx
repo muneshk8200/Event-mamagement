@@ -17,6 +17,7 @@ export default function App() {
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/events" element={<EventsPage />} />
       <Route path="/events/new" element={<EventFormPage />} />
+      <Route path="/events/:id/edit" element={<EventFormPage />} />
       <Route path="/events/:id" element={<EventManagePage />} />
     </Route>
     <Route path="*" element={<Navigate to="/dashboard" replace />} />

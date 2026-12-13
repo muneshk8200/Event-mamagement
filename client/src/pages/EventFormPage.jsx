@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import http from '../api/http';
 import Layout from '../components/Layout';
 
@@ -7,6 +7,7 @@ const initial = {
   name: '', description: '', category: 'Technology', date: '', startTime: '10:00',
   endTime: '17:00', venue: '', mode: 'offline', organizerName: '',
   contactEmail: '', maxRegistrations: 100,
+  theme: { primaryColor: '#4f46e5', font: 'Inter' },
   formFields: [
     { key: 'fullName', label: 'Full name', type: 'text', required: true, options: [] },
     { key: 'email', label: 'Email', type: 'email', required: true, options: [] },
@@ -21,12 +22,48 @@ const initial = {
   ticketCategories: [{ name: 'General', description: 'Free general entry', quantity: 100 }]
 };
 
+const JSON_FIELDS = ['formFields', 'sections', 'theme', 'ticketCategories'];
+const SCALAR_FIELDS = [
+  'name', 'description', 'category', 'date', 'startTime', 'endTime', 'venue', 'mode',
+  'organizerName', 'contactEmail', 'maxRegistrations'
+];
+
 export default function EventFormPage() {
+  const { id } = useParams();
+  const isEdit = Boolean(id);
   const navigate = useNavigate();
   const [form, setForm] = useState(initial);
+  const [banner, setBanner] = useState(null);
+  const [logo, setLogo] = useState(null);
+  const [loading, setLoading] = useState(isEdit);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+
+  useEffect(() => {
+    if (!isEdit) return;
+    http.get(`/events/${id}`).then(({ data }) => {
+      const event = data.event;
+      setForm({
+        name: event.name,
+        description: event.description || '',
+        category: event.category || 'Other',
+        date: event.date ? String(event.date).slice(0, 10) : '',
+        startTime: event.startTime || '',
+        endTime: event.endTime || '',
+        venue: event.venue || '',
+        mode: event.mode || 'offline',
+        organizerName: event.organizerName || '',
+        contactEmail: event.contactEmail || '',
+        maxRegistrations: event.maxRegistrations ?? 0,
+        theme: event.theme || initial.theme,
+        formFields: event.formFields?.length ? event.formFields : initial.formFields,
+        sections: event.sections?.length ? event.sections : initial.sections,
+        ticketCategories: event.ticketCategories?.length ? event.ticketCategories : initial.ticketCategories
+      });
+    }).catch((err) => setError(err.response?.data?.message || 'Unable to load event'))
+      .finally(() => setLoading(false));
+  }, [id, isEdit]);
 
   const addField = () => update('formFields', [...form.formFields, {
     key: `custom_${Date.now()}`, label: 'New field', type: 'text', required: false, options: []
@@ -38,16 +75,24 @@ export default function EventFormPage() {
   const submit = async (event) => {
     event.preventDefault(); setError(''); setSaving(true);
     try {
-      const payload = { ...form, date: new Date(form.date).toISOString() };
-      const { data } = await http.post('/events', payload);
+      const payload = new FormData();
+      for (const field of SCALAR_FIELDS) payload.append(field, form[field] ?? '');
+      for (const field of JSON_FIELDS) payload.append(field, JSON.stringify(form[field]));
+      if (banner) payload.append('banner', banner);
+      if (logo) payload.append('logo', logo);
+      const { data } = isEdit
+        ? await http.patch(`/events/${id}`, payload)
+        : await http.post('/events', payload);
       navigate(`/events/${data.event._id}`);
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to create event');
+      setError(err.response?.data?.message || `Unable to ${isEdit ? 'update' : 'create'} event`);
     } finally { setSaving(false); }
   };
 
+  if (loading) return <Layout><p>Loading event…</p></Layout>;
+
   return <Layout>
-    <div className="mb-6"><p className="text-sm font-semibold text-indigo-600">EVENT SETUP</p><h1 className="mt-1 text-3xl font-bold">Create an event</h1><p className="mt-1 text-slate-500">Add the event details, landing page content and registration form.</p></div>
+    <div className="mb-6"><p className="text-sm font-semibold text-indigo-600">EVENT SETUP</p><h1 className="mt-1 text-3xl font-bold">{isEdit ? 'Edit event' : 'Create an event'}</h1><p className="mt-1 text-slate-500">Add the event details, landing page content and registration form.</p></div>
     <form onSubmit={submit} className="space-y-6">
       <section className="card space-y-4 p-6">
         <h2 className="text-lg font-bold">Basic details</h2>
@@ -63,6 +108,10 @@ export default function EventFormPage() {
           <div><label className="label">Organizer name</label><input className="field" value={form.organizerName} onChange={(e) => update('organizerName', e.target.value)} /></div>
           <div><label className="label">Contact email</label><input className="field" type="email" value={form.contactEmail} onChange={(e) => update('contactEmail', e.target.value)} /></div>
           <div><label className="label">Maximum registrations (0 = unlimited)</label><input className="field" type="number" min="0" value={form.maxRegistrations} onChange={(e) => update('maxRegistrations', Number(e.target.value))} /></div>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div><label className="label">Banner image {isEdit ? '' : ''}</label><input className="field" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setBanner(e.target.files[0] || null)} /></div>
+          <div><label className="label">Logo image</label><input className="field" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setLogo(e.target.files[0] || null)} /></div>
         </div>
       </section>
 
@@ -91,15 +140,20 @@ export default function EventFormPage() {
 
       <section className="card space-y-4 p-6">
         <h2 className="text-lg font-bold">Free ticket categories</h2>
-        {form.ticketCategories.map((ticket, index) => <div key={index} className="grid gap-3 md:grid-cols-3">
+        {form.ticketCategories.map((ticket, index) => <div key={ticket._id || index} className="grid gap-3 md:grid-cols-[1fr_2fr_1fr_auto]">
           <input className="field" placeholder="Ticket name" value={ticket.name} onChange={(e) => update('ticketCategories', form.ticketCategories.map((t, i) => i === index ? { ...t, name: e.target.value } : t))} />
           <input className="field" placeholder="Description" value={ticket.description} onChange={(e) => update('ticketCategories', form.ticketCategories.map((t, i) => i === index ? { ...t, description: e.target.value } : t))} />
           <input className="field" type="number" min="1" placeholder="Quantity" value={ticket.quantity} onChange={(e) => update('ticketCategories', form.ticketCategories.map((t, i) => i === index ? { ...t, quantity: Number(e.target.value) } : t))} />
+          <button type="button" className="text-sm font-semibold text-red-600" onClick={() => update('ticketCategories', form.ticketCategories.filter((_, i) => i !== index))}>Remove</button>
         </div>)}
         <button type="button" className="btn-secondary text-sm" onClick={() => update('ticketCategories', [...form.ticketCategories, { name: 'Student Pass', description: '', quantity: 50 }])}>Add ticket category</button>
+        <p className="text-xs text-slate-500">Existing ticket categories keep their IDs so past registrations stay linked. Removing a category does not delete its registrations.</p>
       </section>
       {error && <p className="rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
-      <div className="flex justify-end"><button disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Save event draft'}</button></div>
+      <div className="flex justify-end gap-3">
+        <button type="button" className="btn-secondary" onClick={() => navigate(isEdit ? `/events/${id}` : '/events')}>Cancel</button>
+        <button disabled={saving} className="btn-primary">{saving ? 'Saving…' : isEdit ? 'Save changes' : 'Save event draft'}</button>
+      </div>
     </form>
   </Layout>;
 }

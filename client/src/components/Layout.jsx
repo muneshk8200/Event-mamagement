@@ -17,8 +17,8 @@ export default function Layout({ children }) {
             EventFlow
           </Link>
           <nav className="flex items-center gap-3">
-            <Link to="/events/new" className="btn-primary text-sm"><PlusCircle size={16} className="mr-2" /> Create event</Link>
-            <button onClick={logout} className="btn-secondary text-sm radius-2"><LogOut size={16} className="mr-2" /> Logout</button>
+            <Link to="/events/new" className="btn-secondary rounded-lg border border-slate-300 text-sm"><PlusCircle size={16} className="mr-2" /> Create event</Link>
+            <button onClick={logout} className="btn-secondary text-sm rounded-lg border border-slate-300"><LogOut size={16} className="mr-2" /> Logout</button>
           </nav>
         </div>
       </header>
